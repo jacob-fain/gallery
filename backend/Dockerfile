@@ -1,7 +1,7 @@
 # Base images are pinned by digest so a rebuild of the same commit gets the
 # same base. Bump the tag and digest together.
 # Build stage: full dependencies and the TypeScript compiler.
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
+FROM node:24.23.0-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
@@ -11,7 +11,7 @@ RUN npx tsc
 
 # Runtime stage: production dependencies and compiled output only, so the
 # image carries no compiler, test runner or type packages.
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+FROM node:24.23.0-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
 # Opaque id of this build, reported by /api/health/ready. CI passes a hash
 # of the ref and commit; local builds report "dev". The commit and version
 # are shown only on the admin metrics route.
