@@ -44,6 +44,9 @@ export interface Photo {
   s3_key: string;
   s3_thumbnail_key: string;
   s3_web_key: string;
+  // Null when the original is no wider than the web size, and for older
+  // photos until their large size is backfilled.
+  s3_large_key: string | null;
   width: number;
   height: number;
   file_size: number;
@@ -67,6 +70,7 @@ export interface Photo {
 // Photo with signed S3 URLs for frontend consumption
 export interface PhotoWithUrls extends Photo {
   url: string;          // Signed URL for original (downloads)
+  largeUrl?: string;    // Signed URL for the 3840px size, when there is one
   webUrl: string;       // Signed URL for web version (lightbox)
   thumbnailUrl: string; // Signed URL for thumbnail (grid)
 }
@@ -119,6 +123,7 @@ export interface CreatePhotoInput {
   s3_key: string;
   s3_thumbnail_key: string;
   s3_web_key: string;
+  s3_large_key?: string | null;
   width: number;
   height: number;
   file_size: number;

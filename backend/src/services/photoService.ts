@@ -1,7 +1,7 @@
 import { PoolClient } from 'pg';
 import { query, withTransaction } from '../config/db';
 import { Photo, PhotoWithUrls, CreatePhotoInput, UpdatePhotoInput } from '../types';
-import { getSignedUrl } from './s3Service';
+import { getSignedUrl, photoFileKeys } from './s3Service';
 import { photoDownloadName } from './downloadNames';
 import type { PublicCursor } from './photoPaging';
 import type { PhotoRow } from './photoView';
@@ -151,8 +151,9 @@ export const getOriginalViewUrl = (photo: Photo): Promise<string> => getSignedUr
  * Converts raw S3 keys into temporary accessible URLs
  */
 export const enrichPhotoWithUrls = async (photo: Photo): Promise<PhotoWithUrls> => {
-  const [url, webUrl, thumbnailUrl] = await Promise.all([
+  const [url, largeUrl, webUrl, thumbnailUrl] = await Promise.all([
     getDownloadUrl(photo),
+    photo.s3_large_key ? getSignedUrl(photo.s3_large_key) : undefined,
     getSignedUrl(photo.s3_web_key),
     getSignedUrl(photo.s3_thumbnail_key),
   ]);
@@ -160,6 +161,7 @@ export const enrichPhotoWithUrls = async (photo: Photo): Promise<PhotoWithUrls> 
   return {
     ...photo,
     url,
+    ...(largeUrl && { largeUrl }),
     webUrl,
     thumbnailUrl,
   };
@@ -204,11 +206,11 @@ export const createPhoto = async (data: CreatePhotoInput): Promise<Photo> =>
         gallery_id, filename, original_filename,
         s3_key, s3_thumbnail_key, s3_web_key,
         width, height, file_size, exif_data, content_hash, sort_order, review_status,
-        original_content_type
+        original_content_type, s3_large_key
       )
       -- New uploads start in review so nothing is public before it is
       -- reviewed; the admin publishes them with Show on site.
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'review', $13)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'review', $13, $14)
       RETURNING *`,
       [
         data.gallery_id,
@@ -224,6 +226,7 @@ export const createPhoto = async (data: CreatePhotoInput): Promise<Photo> =>
         data.content_hash || null,
         sortOrder,
         data.original_content_type ?? null,
+        data.s3_large_key ?? null,
       ]
     );
     return result.rows[0];
@@ -441,10 +444,11 @@ export const deleteRejectedPhotos = (
       s3_key: string;
       s3_web_key: string;
       s3_thumbnail_key: string;
+      s3_large_key: string | null;
       featured_order: number | null;
     }>(
       `DELETE FROM photos p WHERE ${where} AND p.review_status = 'rejected'
-       RETURNING p.s3_key, p.s3_web_key, p.s3_thumbnail_key, p.featured_order`,
+       RETURNING p.s3_key, p.s3_web_key, p.s3_thumbnail_key, p.s3_large_key, p.featured_order`,
       params
     );
     if (removed.rows.some((r) => r.featured_order !== null)) {
@@ -452,7 +456,7 @@ export const deleteRejectedPhotos = (
     }
     return {
       deleted: removed.rows.length,
-      s3Keys: removed.rows.flatMap((r) => [r.s3_key, r.s3_web_key, r.s3_thumbnail_key]),
+      s3Keys: removed.rows.flatMap(photoFileKeys),
     };
   });
 

@@ -226,20 +226,32 @@ export const getFileStream = async (key: string): Promise<Readable> => {
  * @param galleryId - Gallery UUID, or null for unassigned photos
  * @param photoId - Photo UUID
  * @param originalExtension - Extension of the original's format, no dot
- * @returns Object with keys for original, web, and thumbnail versions
+ * @returns Object with keys for original, large, web, and thumbnail versions
  */
 export const generatePhotoKeys = (
   galleryId: string | null,
   photoId: string,
   originalExtension: string
-): { original: string; web: string; thumbnail: string } => {
+): { original: string; large: string; web: string; thumbnail: string } => {
   const basePath = `galleries/${galleryId ?? 'unassigned'}/${photoId}`;
   return {
     original: `${basePath}/original.${originalExtension}`,
+    large: `${basePath}/large.webp`,
     web: `${basePath}/web.webp`,
     thumbnail: `${basePath}/thumb.webp`,
   };
 };
+
+/** The S3 keys a photo row holds, every size that exists. */
+export const photoFileKeys = (row: {
+  s3_key: string;
+  s3_web_key: string;
+  s3_thumbnail_key: string;
+  s3_large_key?: string | null;
+}): string[] =>
+  [row.s3_key, row.s3_large_key, row.s3_web_key, row.s3_thumbnail_key].filter(
+    (key): key is string => !!key
+  );
 
 /**
  * Delete all versions of a photo from S3
@@ -250,7 +262,7 @@ export const generatePhotoKeys = (
  * separate UUID from the photo's DB id, so keys must never be regenerated
  * from the id.
  *
- * @param keys - The photo's stored S3 keys (s3_key, s3_web_key, s3_thumbnail_key)
+ * @param keys - The photo's stored S3 keys (photoFileKeys)
  * @param photoId - Photo UUID (for error logging only)
  */
 export const deletePhotoFiles = async (

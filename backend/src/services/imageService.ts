@@ -7,6 +7,12 @@ import { Semaphore } from '../utils/semaphore';
 // Image size configurations optimized for photography portfolio
 // Using WebP for ~30% smaller files at equivalent visual quality
 const IMAGE_SIZES = {
+  // Sharp at full width on a 4K screen or a Retina laptop, where the web
+  // size would be stretched. Made only for an original wider than web.
+  large: {
+    maxWidth: 3840,
+    quality: 90,
+  },
   web: {
     maxWidth: 1920,      // Full HD width for modern displays
     quality: 88,         // WebP 88% ≈ JPEG 92% visual quality
@@ -117,6 +123,9 @@ export interface ProcessedImage {
 
 export interface ProcessedImageSet {
   original: ProcessedImage & { format: OriginalFormat };
+  // Null when the original is no wider than the web size, which is then
+  // already full resolution.
+  large: ProcessedImage | null;
   web: ProcessedImage;
   thumbnail: ProcessedImage;
 }
@@ -141,10 +150,11 @@ const toProcessed = ({ data, info }: { data: Buffer; info: OutputInfo }): Proces
 });
 
 /**
- * Process an uploaded image into three sizes:
+ * Process an uploaded image into its sizes:
  * - Original: the uploaded bytes, unchanged (no re-encoding, no quality loss)
- * - Web: at most 1920px wide, WebP (for lightbox viewing)
- * - Thumbnail: at most 600px wide, WebP (for grid display)
+ * - Large: at most 3840px wide, WebP, when the original is wider than web
+ * - Web: at most 1920px wide, WebP
+ * - Thumbnail: at most 600px wide, WebP
  *
  * Runs in an upload slot, so at most UPLOAD_SLOTS of these decode at once.
  *
@@ -154,27 +164,40 @@ const toProcessed = ({ data, info }: { data: Buffer; info: OutputInfo }): Proces
 export const processImage = async (buffer: Buffer, info?: ImageInfo): Promise<ProcessedImageSet> => {
   const image = info ?? (await readImageInfo(buffer));
   return uploadSlots.run(async () => {
-    // The full-size image is decoded once, straight down to the web size
-    // (JPEG shrinks while decoding), into uncompressed 8-bit sRGB. Both
-    // derivatives are cut from that copy, so the thumbnail is neither a
-    // second full decode nor a resize of an already lossy WebP.
+    // The full-size image is decoded once, straight down to the large size
+    // (JPEG shrinks while decoding), into uncompressed 8-bit sRGB. Every
+    // derivative is cut from that copy, each smaller one from the next size
+    // up, so none is a second full decode or a resize of a lossy WebP.
     // rotate() with no angle turns the pixels upright from the EXIF
     // orientation. WebP output drops EXIF, so without it phone and camera
     // portraits came out sideways.
     const decoded = await sharp(buffer, SHARP_INPUT)
       .rotate()
       .resize({
-        width: IMAGE_SIZES.web.maxWidth,
+        width: IMAGE_SIZES.large.maxWidth,
         withoutEnlargement: true, // Don't upscale small images
         fit: 'inside',
       })
       .raw({ depth: 'uchar' })
       .toBuffer({ resolveWithObject: true });
+    const fromRaw = ({ data, info: raw }: { data: Buffer; info: OutputInfo }) =>
+      sharp(data, { raw: { width: raw.width, height: raw.height, channels: raw.channels } });
 
-    const { width, height, channels } = decoded.info;
-    const webSized = sharp(decoded.data, { raw: { width, height, channels } });
+    const hasLarge = decoded.info.width > IMAGE_SIZES.web.maxWidth;
+    const webRaw = hasLarge
+      ? await fromRaw(decoded)
+          .resize({ width: IMAGE_SIZES.web.maxWidth, fit: 'inside' })
+          .raw({ depth: 'uchar' })
+          .toBuffer({ resolveWithObject: true })
+      : decoded;
+    const webSized = fromRaw(webRaw);
 
-    const [web, thumbnail] = await Promise.all([
+    const [large, web, thumbnail] = await Promise.all([
+      hasLarge
+        ? fromRaw(decoded)
+            .webp({ quality: IMAGE_SIZES.large.quality, ...WEBP_OPTIONS })
+            .toBuffer({ resolveWithObject: true })
+        : null,
       webSized
         .clone()
         .webp({ quality: IMAGE_SIZES.web.quality, ...WEBP_OPTIONS })
@@ -198,11 +221,27 @@ export const processImage = async (buffer: Buffer, info?: ImageInfo): Promise<Pr
         size: buffer.length,
         format: image.format,
       },
+      large: large && toProcessed(large),
       web: toProcessed(web),
       thumbnail: toProcessed(thumbnail),
     };
   });
 };
+
+/**
+ * Renders only the large size of an original, for photos uploaded before
+ * that size existed (scripts/backfill-large.ts). Null when the original is
+ * no wider than the web size. Runs in an upload slot.
+ */
+export const renderLarge = async (buffer: Buffer): Promise<ProcessedImage | null> =>
+  uploadSlots.run(async () => {
+    const out = await sharp(buffer, SHARP_INPUT)
+      .rotate()
+      .resize({ width: IMAGE_SIZES.large.maxWidth, withoutEnlargement: true, fit: 'inside' })
+      .webp({ quality: IMAGE_SIZES.large.quality, ...WEBP_OPTIONS })
+      .toBuffer({ resolveWithObject: true });
+    return out.info.width > IMAGE_SIZES.web.maxWidth ? toProcessed(out) : null;
+  });
 
 /**
  * Validate that a buffer is a supported image format

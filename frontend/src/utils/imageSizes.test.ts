@@ -19,6 +19,20 @@ describe('derivedImages', () => {
     ]);
   });
 
+  it('adds the large size, at most 3840px, when the API sent one', () => {
+    expect(derivedImages({ ...photo(6000, 4000), largeUrl: 'large.webp' })).toEqual([
+      { src: 'thumb.webp', width: 600, height: 400 },
+      { src: 'web.webp', width: 1920, height: 1280 },
+      { src: 'large.webp', width: 3840, height: 2560 },
+    ]);
+    // Between the web and large widths, the large file is the original's width.
+    expect(derivedImages({ ...photo(2500, 1000), largeUrl: 'large.webp' }).at(-1)).toEqual({
+      src: 'large.webp',
+      width: 2500,
+      height: 1000,
+    });
+  });
+
   it('uses the real width when the original is smaller than the web size', () => {
     // Claiming 1920w for a 1500px file made browsers pick the wrong candidate.
     expect(derivedImages(photo(1500, 1000))).toEqual([

@@ -1,7 +1,7 @@
 import { query, withTransaction } from '../config/db';
 import { Gallery, Photo, GalleryWithCoverUrl, CreateGalleryInput, UpdateGalleryInput } from '../types';
 import { hashPassword, verifyPassword } from './authService';
-import { getSignedUrl } from './s3Service';
+import { getSignedUrl, photoFileKeys } from './s3Service';
 
 /**
  * Whether a gallery would be reachable after a create or update: a private
@@ -284,14 +284,19 @@ export const deleteGallery = async (id: string): Promise<{ s3Keys: string[] } | 
     const locked = await client.query(`SELECT id FROM galleries WHERE id = $1 FOR UPDATE`, [id]);
     if (locked.rowCount === 0) return null;
 
-    const photos = await client.query<{ s3_key: string; s3_web_key: string; s3_thumbnail_key: string }>(
-      `DELETE FROM photos WHERE gallery_id = $1 RETURNING s3_key, s3_web_key, s3_thumbnail_key`,
+    const photos = await client.query<{
+      s3_key: string;
+      s3_web_key: string;
+      s3_thumbnail_key: string;
+      s3_large_key: string | null;
+    }>(
+      `DELETE FROM photos WHERE gallery_id = $1 RETURNING s3_key, s3_web_key, s3_thumbnail_key, s3_large_key`,
       [id]
     );
     await client.query(`DELETE FROM galleries WHERE id = $1`, [id]);
 
     return {
-      s3Keys: photos.rows.flatMap((p) => [p.s3_key, p.s3_web_key, p.s3_thumbnail_key]),
+      s3Keys: photos.rows.flatMap(photoFileKeys),
     };
   });
 

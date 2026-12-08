@@ -13,6 +13,7 @@ import {
   normalizeIso,
   processImage,
   readImageInfo,
+  renderLarge,
   uploadSlots,
 } from './imageService';
 
@@ -37,6 +38,25 @@ describe('processImage', () => {
     expect(thumb).toMatchObject({ format: 'webp', width: 600, height: 450 });
   });
 
+  it('derives a 3840px large WebP from an original wider than the web size', async () => {
+    const result = await processImage(await image(6000, 4000));
+    expect(result.large).toMatchObject({ width: 3840, height: 2560 });
+    expect(await sharp(result.large!.buffer).metadata()).toMatchObject({ format: 'webp', width: 3840 });
+    expect(result.web).toMatchObject({ width: 1920, height: 1280 });
+    expect(result.thumbnail).toMatchObject({ width: 600, height: 400 });
+  });
+
+  it('keeps a large size between the web and large widths at its own width', async () => {
+    const result = await processImage(await image(2500, 1000));
+    expect(result.large).toMatchObject({ width: 2500, height: 1000 });
+    expect(result.web).toMatchObject({ width: 1920 });
+  });
+
+  it('makes no large size for an original no wider than the web size', async () => {
+    expect((await processImage(await image(1920, 1280))).large).toBeNull();
+    expect((await processImage(await image(800, 600))).large).toBeNull();
+  });
+
   it('never enlarges an image smaller than a derived size', async () => {
     const result = await processImage(await image(800, 600));
     expect(result.web).toMatchObject({ width: 800, height: 600 });
@@ -51,6 +71,13 @@ describe('processImage', () => {
     const result = await processImage(withExif);
     expect((await sharp(result.web.buffer).metadata()).exif).toBeUndefined();
     expect((await sharp(result.thumbnail.buffer).metadata()).exif).toBeUndefined();
+  });
+});
+
+describe('renderLarge', () => {
+  it('renders the large size alone, or null when the web size is already full size', async () => {
+    expect(await renderLarge(await image(6000, 4000))).toMatchObject({ width: 3840, height: 2560 });
+    expect(await renderLarge(await image(1600, 1200))).toBeNull();
   });
 });
 

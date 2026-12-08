@@ -16,6 +16,8 @@ export interface PublicPhoto {
   width: number;
   height: number;
   exif_data: ExifData | null;
+  // The 3840px size, absent when the photo has none (see Photo.s3_large_key).
+  largeUrl?: string;
   webUrl: string;
   thumbnailUrl: string;
   gallery_title?: string | null;
@@ -24,13 +26,14 @@ export interface PublicPhoto {
 
 export const publicPhoto = (
   photo: PhotoRow,
-  urls: { webUrl: string; thumbnailUrl: string }
+  urls: { largeUrl?: string; webUrl: string; thumbnailUrl: string }
 ): PublicPhoto => ({
   id: photo.id,
   gallery_id: photo.gallery_id,
   width: photo.width,
   height: photo.height,
   exif_data: photo.exif_data ?? null,
+  ...(urls.largeUrl && { largeUrl: urls.largeUrl }),
   webUrl: urls.webUrl,
   thumbnailUrl: urls.thumbnailUrl,
   ...(photo.gallery_title !== undefined && {
@@ -40,11 +43,12 @@ export const publicPhoto = (
 });
 
 export const toPublicPhoto = async (photo: PhotoRow): Promise<PublicPhoto> => {
-  const [webUrl, thumbnailUrl] = await Promise.all([
+  const [largeUrl, webUrl, thumbnailUrl] = await Promise.all([
+    photo.s3_large_key ? getSignedUrl(photo.s3_large_key) : undefined,
     getSignedUrl(photo.s3_web_key),
     getSignedUrl(photo.s3_thumbnail_key),
   ]);
-  return publicPhoto(photo, { webUrl, thumbnailUrl });
+  return publicPhoto(photo, { largeUrl, webUrl, thumbnailUrl });
 };
 
 export const toPublicPhotos = (photos: PhotoRow[]): Promise<PublicPhoto[]> =>
