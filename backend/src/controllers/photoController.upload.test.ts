@@ -20,6 +20,7 @@ vi.mock('../services/imageService', async (importOriginal) => {
     readImageInfo: vi.fn(async () => ({ format: png, width: 10, height: 10, metadata: {} })),
     processImage: vi.fn(async () => ({
       original: { buffer: Buffer.from('o'), width: 10, height: 10, size: 1, format: png },
+      large: null as { buffer: Buffer } | null,
       web: { buffer: Buffer.from('w') },
       thumbnail: { buffer: Buffer.from('t') },
     })),
@@ -27,7 +28,7 @@ vi.mock('../services/imageService', async (importOriginal) => {
   };
 });
 vi.mock('../services/s3Service', () => ({
-  generatePhotoKeys: vi.fn(() => ({ original: 'k/original', web: 'k/web', thumbnail: 'k/thumb' })),
+  generatePhotoKeys: vi.fn(() => ({ original: 'k/original', large: 'k/large', web: 'k/web', thumbnail: 'k/thumb' })),
   uploadFile: vi.fn(async () => {}),
   deleteFiles: vi.fn(async () => 0),
 }));
@@ -162,6 +163,21 @@ describe('uploadPhoto format', () => {
     expect(photoService.createPhoto).toHaveBeenCalledWith(
       expect.objectContaining({ original_content_type: 'image/png', original_filename: 'IMG_1.jpg' })
     );
+  });
+
+  it('stores and records the large size when processing made one', async () => {
+    const processed = await imageService.processImage(Buffer.from('x'));
+    vi.mocked(imageService.processImage).mockResolvedValueOnce({ ...processed, large: { buffer: Buffer.from('l') } } as never);
+    const res = await call();
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(s3Service.uploadFile).toHaveBeenCalledWith(Buffer.from('l'), 'k/large', 'image/webp');
+    expect(photoService.createPhoto).toHaveBeenCalledWith(expect.objectContaining({ s3_large_key: 'k/large' }));
+  });
+
+  it('records no large key when the original needed none', async () => {
+    await call();
+    expect(s3Service.uploadFile).not.toHaveBeenCalledWith(expect.anything(), 'k/large', expect.anything());
+    expect(photoService.createPhoto).toHaveBeenCalledWith(expect.objectContaining({ s3_large_key: null }));
   });
 
   it('answers 415 for bytes that are not a supported image, before storing anything', async () => {

@@ -16,6 +16,7 @@ const row: Photo = {
   s3_key: 'galleries/g1/p1/original.jpg',
   s3_thumbnail_key: 'galleries/g1/p1/thumb.webp',
   s3_web_key: 'galleries/g1/p1/web.webp',
+  s3_large_key: null,
   width: 6000,
   height: 4000,
   file_size: 12345678,

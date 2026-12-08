@@ -73,13 +73,14 @@ async function cleanupOrphans() {
 
     // All keys referenced by the database
     const result = await pool.query(
-      `SELECT s3_key, s3_web_key, s3_thumbnail_key FROM photos`
+      `SELECT s3_key, s3_web_key, s3_thumbnail_key, s3_large_key FROM photos`
     );
     const referenced = new Set<string>();
     for (const row of result.rows) {
       referenced.add(row.s3_key);
       referenced.add(row.s3_web_key);
       referenced.add(row.s3_thumbnail_key);
+      if (row.s3_large_key) referenced.add(row.s3_large_key);
     }
     console.log(`Database references ${referenced.size} keys across ${result.rows.length} photos`);
 

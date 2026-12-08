@@ -68,6 +68,7 @@ export interface Photo {
   uploaded_at: string;
   // Enriched URLs from S3
   url?: string;
+  largeUrl?: string;
   webUrl?: string;
   thumbnailUrl?: string;
   // EXIF metadata
@@ -89,6 +90,8 @@ export interface PublicPhoto {
   width: number;
   height: number;
   exif_data: ExifData | null;
+  // The 3840px size; absent when the original is no wider than webUrl's.
+  largeUrl?: string;
   webUrl: string;
   thumbnailUrl: string;
   // Set on featured photos and on All Photos; null for a photo in no gallery.

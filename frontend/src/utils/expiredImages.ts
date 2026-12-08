@@ -30,7 +30,7 @@ export function withFreshUrls<T extends { id: string }>(current: T[], fresh: T[]
   });
 }
 
-type SignedUrls = { url?: string; webUrl?: string; thumbnailUrl?: string };
+type SignedUrls = { url?: string; largeUrl?: string; webUrl?: string; thumbnailUrl?: string };
 
 /**
  * The current photos with only their signed URLs replaced from a fresh
@@ -46,10 +46,19 @@ export function withFreshSignedUrls<T extends { id: string } & SignedUrls>(curre
     const match = byId.get(photo.id);
     if (
       !match ||
-      (match.url === photo.url && match.webUrl === photo.webUrl && match.thumbnailUrl === photo.thumbnailUrl)
+      (match.url === photo.url &&
+        match.largeUrl === photo.largeUrl &&
+        match.webUrl === photo.webUrl &&
+        match.thumbnailUrl === photo.thumbnailUrl)
     ) {
       return photo;
     }
-    return { ...photo, url: match.url, webUrl: match.webUrl, thumbnailUrl: match.thumbnailUrl };
+    return {
+      ...photo,
+      url: match.url,
+      largeUrl: match.largeUrl,
+      webUrl: match.webUrl,
+      thumbnailUrl: match.thumbnailUrl,
+    };
   });
 }

@@ -341,6 +341,7 @@ export const uploadPhoto = async (req: Request, res: Response) => {
 
     const uploads = [
       { buffer: processed.original.buffer, key: keys.original, type: format.contentType },
+      ...(processed.large ? [{ buffer: processed.large.buffer, key: keys.large, type: 'image/webp' }] : []),
       { buffer: processed.web.buffer, key: keys.web, type: 'image/webp' },
       { buffer: processed.thumbnail.buffer, key: keys.thumbnail, type: 'image/webp' },
     ];
@@ -362,6 +363,7 @@ export const uploadPhoto = async (req: Request, res: Response) => {
         s3_key: keys.original,
         s3_thumbnail_key: keys.thumbnail,
         s3_web_key: keys.web,
+        s3_large_key: processed.large ? keys.large : null,
         width: processed.original.width,
         height: processed.original.height,
         file_size: processed.original.size,
@@ -504,10 +506,7 @@ export const deletePhoto = async (req: Request, res: Response) => {
     }
 
     // Delete from S3 first (best effort)
-    await s3Service.deletePhotoFiles(
-      [photo.s3_key, photo.s3_web_key, photo.s3_thumbnail_key],
-      id
-    );
+    await s3Service.deletePhotoFiles(s3Service.photoFileKeys(photo), id);
 
     // Delete from database
     await photoService.deletePhoto(id);

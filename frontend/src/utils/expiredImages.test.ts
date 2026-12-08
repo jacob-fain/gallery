@@ -55,6 +55,12 @@ describe('withFreshSignedUrls', () => {
     ]);
   });
 
+  it('swaps the large URL too, so a stale one never stays in a srcset', () => {
+    const current = [{ ...photo('a', 'same'), largeUrl: 'old-large' }];
+    const fresh = [{ ...photo('a', 'same'), largeUrl: 'new-large' }];
+    expect(withFreshSignedUrls(current, fresh)[0].largeUrl).toBe('new-large');
+  });
+
   it('keeps the same object for a photo whose URLs did not change', () => {
     const current = [photo('a', 'same')];
     expect(withFreshSignedUrls(current, [photo('a', 'same')])[0]).toBe(current[0]);
