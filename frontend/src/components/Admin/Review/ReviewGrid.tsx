@@ -26,6 +26,7 @@ const toGridPhoto = (photo: Photo): GridPhoto => ({
   width: photo.width,
   height: photo.height,
   exif_data: photo.exif_data ?? null,
+  ...(photo.largeUrl && { largeUrl: photo.largeUrl }),
   webUrl: photo.webUrl ?? '',
   thumbnailUrl: photo.thumbnailUrl ?? '',
   gallery_title: photo.gallery_title ?? (photo.gallery_id ? null : 'Unassigned'),

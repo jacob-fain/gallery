@@ -230,7 +230,7 @@ export const processImage = async (buffer: Buffer, info?: ImageInfo): Promise<Pr
 
 /**
  * Renders only the large size of an original, for photos uploaded before
- * that size existed (scripts/backfill-large.ts). Null when the original is
+ * that size existed (scripts/backfillLarge.ts). Null when the original is
  * no wider than the web size. Runs in an upload slot.
  */
 export const renderLarge = async (buffer: Buffer): Promise<ProcessedImage | null> =>
